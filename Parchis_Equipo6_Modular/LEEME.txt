@@ -1,0 +1,70 @@
+Parchis - Equipo 6, version modular (arquitectura basada en componentes, sockets TCP)
+
+COMO EJECUTAR (NetBeans)
+  File > Open Project > carpeta Parchis_Equipo6_Modular.
+  Clic derecho en Main.java > Run File (Shift+F6), una vez por jugador.
+
+PRUEBA EN UNA SOLA COMPUTADORA
+  Jugador 1: "Crear partida", puerto de escucha 5000.
+  Jugadores 2 a 4: "Unirme a una partida", IP localhost, puerto del anfitrion 5000
+  y un puerto de escucha distinto cada uno (5001, 5002, 5003).
+  Cada jugador debe elegir un color y un nombre distintos.
+
+PRUEBA EN RED
+  El anfitrion crea la partida y la sala le muestra su IP. Los demas escriben esa IP
+  como "IP del anfitrion". Cada jugador usa su propio puerto de escucha.
+
+COMPONENTES (un paquete por componente)
+  comunicacion  Red TCP: NodoRed junta ServidorTCP (recibe), Receptor (cola),
+                Dispatcher (reparte por tipo de mensaje) y ClienteTCP (envia).
+  anfitrion     ControladorAnfitrion: solo en la compu del anfitrion. Valida
+                registro, turnos y movimientos, y publica el estado a todos.
+  participante  Participante: en cada compu. Envia lo que el jugador quiere
+                hacer y entrega a la vista el estado recibido.
+  reglas        IReglas / MotorReglas: el motor junta las reglas; cada regla es una clase
+                aparte que implementa IRegla (se extiende ReglaBase). Ver abajo.
+  modelo        Tablero, Jugador, EstadoPartida (lo que viaja por la red).
+  vista         IVista + interfaz minima (registro, sala, juego).
+  app           Ensamblador crea y conecta los componentes (y decide que reglas se usan);
+                Sesion los agrupa.
+
+PARA HACER LA INTERFAZ FINAL
+  Basta con crear una clase que implemente IVista (mostrarEstado, mostrarError,
+  mostrarFin) y pedirle al Participante lo que el jugador haga: unirse, alternarListo,
+  iniciarPartida, tirarDado, mover(ficha 0 a 3) y salir. La vista no calcula reglas:
+  EstadoPartida ya trae el turno, el dado, si se espera un movimiento y cuales fichas
+  se pueden mover (puedeMover(i)). Ojo: IVista la llama el hilo de red, no el de Swing
+  (ver VentanaPrincipal: usa invokeLater).
+
+REGLAS DEL DOCUMENTO Y DONDE ESTAN
+  2 a 4 jugadores, colores sin usar inactivos .... ControladorAnfitrion (MAX_JUGADORES)
+  Registro con nombre, color y avatar, sincronizado  ControladorAnfitrion.registro
+  Inicia con 2+ listos; con 4 listos inicia solo .... ControladorAnfitrion.listo / iniciar
+  Empieza uno al azar, turnos en sentido horario ... comenzar() y EstadoPartida.avanzarTurno
+        (el orden es el de Tablero.COLORES: Verde, Amarillo, Rojo, Azul)
+  Con un 5 sale una ficha de la base ................ ReglaSacarConCinco
+  Caer sobre una ficha rival la regresa a su base ... ReglaCaptura
+  Con un 6 se tira otra vez (maximo 3 seguidos) ..... ReglaSeisRepite
+  Recorrido en cruz y meta exacta ................... Tablero y ReglaMetaExacta
+  Conteo de fichas en meta .......................... Jugador.fichasEnMeta
+  Abandono: fichas desaparecen, turno se salta ...... ControladorAnfitrion.salir
+  Fin: cuatro fichas en meta ........................ ReglaGanarConCuatro
+  Fin: queda un solo jugador ........................ ControladorAnfitrion.salir
+
+COMO AGREGAR UNA REGLA NUEVA
+  1. Crear una clase en el paquete reglas que extienda ReglaBase y reescribir solo lo que
+     la regla necesita (permiteMover, despuesDeMover, alTirar, repiteTurno, alCambiarTurno,
+     haGanado).
+  2. Agregar una linea en Ensamblador.crearReglas():  motor.agregar(new MiRegla());
+  No hay que modificar ninguna regla existente ni el ControladorAnfitrion.
+  Para quitar una regla se borra su linea en Ensamblador.crearReglas().
+
+DECISIONES QUE EL DOCUMENTO NO ESPECIFICA
+  - No hay casillas seguras ni barreras: el documento solo dice que caer sobre una
+    ficha rival la regresa a la base, y no define bloqueos.
+  - "Maximo tres veces seguidas": al sacar el tercer 6 seguido, el jugador mueve y el
+    turno pasa al siguiente (no tira una cuarta vez).
+  - Un 6 da otro tiro aunque no se pueda mover ninguna ficha.
+  - Si el que se registra primero es el anfitrion; si el anfitrion sale, la partida se cierra.
+  - Recorrido: 64 casillas de circuito por jugador (progreso 0 a 63), 7 de pasillo final
+    (64 a 70) y la meta (71). Cada color sale en Tablero.salida(color).
